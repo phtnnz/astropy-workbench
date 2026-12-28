@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-# Copyright 2025 Martin Junius, Uwe Pilz (VdS)
+# Copyright 2026 Martin Junius, Uwe Pilz (VdS)
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -34,20 +34,21 @@
 #       -P --plot, changed -0 --positive-mag-only to -p
 # Version 0.7 / 2025-11-05
 #       Added output of greatest eclipse (for -C --central-line)
+# Version 0.8 / 2026-12-28
+#       Migrated from Basemap to CartoPy, added annotation/time for MAX eclipse
 #
 # References:
 # [ESAA]    Explanatory Supplement to the Astronomical Almanac, 3rd Edtion
 #           Chapter 11 - Eclipses of the Sun and Moon
 # [MEEUS]   Jean Meeus, Elements of Solar Eclipses, 1951-2200
 
-VERSION     = "0.7 / 2024-11-05"
+VERSION     = "0.8 / 2026-12-28"
 AUTHOR      = "Martin Junius"
 NAME        = "bessel3"
 DESCRIPTION = "Solar eclipse local circumstances and central line"
 
 import sys
 import argparse
-from typing import Tuple, Any
 
 # The following libs must be installed with pip
 from icecream import ic
@@ -55,29 +56,26 @@ from icecream import ic
 ic.disable()
 
 # AstroPy
-from astropy.coordinates import AltAz, EarthLocation, SkyCoord
+from astropy.coordinates import AltAz, EarthLocation
 from astropy.coordinates import Angle
-from astropy.coordinates import errors
-from astropy.time        import Time, TimeDelta
+from astropy.time        import Time
 from astropy.units       import Quantity
 import astropy.units as unit
-import astropy.constants as const
-from astropy.coordinates import solar_system_ephemeris
 from astropy.coordinates import get_sun
 
 import numpy as np
 from numpy.polynomial    import Polynomial
 
 import matplotlib.pyplot as plt
-## DOES NOT WORK WITH PYTHON >= 3.14
-# from mpl_toolkits.basemap import Basemap
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
 
 # SciPy
 from scipy import optimize
 
 # Local modules
 from verbose import verbose, warning, error, message
-from astroutils import location_to_string, get_location     # ...
+from astroutils import location_to_string, get_location
 
 DEFAULT_LOCATION = "Burgos, Spain"
 
@@ -108,13 +106,13 @@ class Options:
 
 
 
-def test_tse2026() -> Tuple[EarthLocation, Time]:
+def test_tse2026() -> tuple[EarthLocation, Time]:
     """
     Get location and time for test case: solar eclipse 12 Aug 2026, Burgos, Spain
 
     Returns
     -------
-    Tuple[EarthLocation, Time]
+    tuple[EarthLocation, Time]
         Location and time of max eclipse
     """
     # Test case TSE 2026 @ Burgos, Spain
@@ -148,7 +146,7 @@ def test_tse2026() -> Tuple[EarthLocation, Time]:
 #
 # x, y   - Cartesian coordinates of the lunar shadow axis in the Fundamental Plane 
 #          (in units of Earth's equatorial radius)
-# L1, L2 - Radii of the Moon's penumbral and umbral/antumbral shadows in the Fundamental Plane 
+# l1, l2 - Radii of the Moon's penumbral and umbral/antumbral shadows in the Fundamental Plane 
 #          (in units of Earth's equatorial radius)
 # d      - Declination of the Moon's shadow axis on the celestial sphere
 # µ      - Hour angle of the Moon's shadow axis on the celestial sphere
@@ -190,7 +188,7 @@ def sq(x):          return x*x
 
 
 def fundamental_plane(t: float, rho_sin_phi: float, rho_cos_phi: float, longitude: float, delta_t: float) \
-    -> Tuple[float, float, float, float, float, float, float, float, float, float, float, float]:
+    -> tuple[float, float, float, float, float, float, float, float, float, float, float, float]:
     """
     Calculate coordinates and derivatives for observer location at specified time (TT)
 
@@ -209,7 +207,7 @@ def fundamental_plane(t: float, rho_sin_phi: float, rho_cos_phi: float, longitud
 
     Returns
     -------
-    Tuple[float, float, float, float, float, float, float, float, float]
+    tuple[float, float, float, float, float, float, float, float, float]
         u, v : observer position relative to shadow axis x, y
         u_p, v_p : derivatives of U, V
         L1 : penumbra size at zeta
@@ -268,7 +266,7 @@ def fundamental_plane(t: float, rho_sin_phi: float, rho_cos_phi: float, longitud
 
 
 
-def fundamental_plane_xy(t: float) -> float:
+def dist_xy(t: float) -> float:
     """
     Compute distance of (x, y) from earth center
 
@@ -299,7 +297,7 @@ def find_greatest_eclipse() -> float:
         Time of greatest eclipse relative to T0 in hours
     """
     # Find mininum of (x, y) distance, which is greatest eclipse
-    func    = lambda x: fundamental_plane_xy(x[0])
+    func    = lambda x: dist_xy(x[0])
     # +/- 1 hour around T0
     sol_max = optimize.minimize(func, x0=(0), bounds=[(-1, 1)])
     t_max  = sol_max.x[0]
@@ -333,7 +331,7 @@ def solve_quadrant(sin_theta: float, cos_theta: float) -> float:
 
 
 
-def fundamental_plane2(t: float, delta_t: float) -> Tuple[Quantity, Quantity, Quantity, Quantity, Quantity]:
+def fundamental_plane2(t: float, delta_t: float) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Calculation for central line on fundamental plane
 
@@ -346,7 +344,7 @@ def fundamental_plane2(t: float, delta_t: float) -> Tuple[Quantity, Quantity, Qu
 
     Returns
     -------
-    Tuple[float, float, float, float, float]
+    tuple[float, float, float, float, float]
         longitude : longitude coord of central eclipse at T in degrees
         latitude : latitude coord of central eclipse at T in degrees
         M_2 : moon/sun size ration at T
@@ -376,7 +374,7 @@ def fundamental_plane2(t: float, delta_t: float) -> Tuple[Quantity, Quantity, Qu
     cos_d_1_d_2 = sqrt(1 - e2_earth) / rho_1 / rho_2
     ic(rho_1, rho_2, sin_d_1, cos_d_1, sin_d_1_d_2, cos_d_1_d_2)
 
-    # Convert point(xi, eta, 0) on fundamental plain [ESAA] 11.3.3.3
+    # Convert point(xi, eta, 0) on fundamental plane [ESAA] 11.3.3.3
     ## For central line ##
     xi   = x
     eta  = y
@@ -439,7 +437,7 @@ def fundamental_plane2(t: float, delta_t: float) -> Tuple[Quantity, Quantity, Qu
 
 
 
-def mag_and_pos_angle(u: float, v: float, L1: float, L2: float, xi: float, eta: float) -> Tuple[float, float, float, float]:
+def mag_and_pos_angle(u: float, v: float, L1: float, L2: float, xi: float, eta: float) -> tuple[float, float, float, float]:
     """
     Compute magnitude, moon/sun size ration, position angles
 
@@ -460,7 +458,7 @@ def mag_and_pos_angle(u: float, v: float, L1: float, L2: float, xi: float, eta: 
 
     Returns
     -------
-    Tuple[float, float, float, float]
+    tuple[float, float, float, float]
         M_1 : magnitude
         M_2 : moon/sun size ratio = magnitude on center line
         Q : position angle from celestial north in degrees
@@ -491,7 +489,7 @@ def mag_and_pos_angle(u: float, v: float, L1: float, L2: float, xi: float, eta: 
 
 
 
-def geocentric(loc: EarthLocation) -> Tuple[float, float]:
+def geocentric(loc: EarthLocation) -> tuple[float, float]:
     """
     Get geocentric parameters from location object
 
@@ -502,7 +500,7 @@ def geocentric(loc: EarthLocation) -> Tuple[float, float]:
 
     Returns
     -------
-    Tuple[float, float]
+    tuple[float, float]
         rho_sin_phi : rho*sin(phi') parameter in earth radii
         rho_cos_phi : rho*cos(phi') parameter in earth radii
     """
@@ -595,11 +593,11 @@ def central_line(delta_t: float, plot: bool=False) -> None:
     
     if plot:
         ic(lons, lats)
-        plot_path(times, lons, lats)
+        plot_path(times, lons, lats, time_ut1, lon.value, lat.value)
 
 
 
-def plot_path(times: list[Time], lons: list[Quantity], lats: list[Quantity]) -> None:
+def plot_path(times: list[Time], lons: list[Quantity], lats: list[Quantity], max_time: Time, max_lon: float, max_lat: float) -> None:
     """
     Plot eclipse path on the Earth
 
@@ -613,42 +611,58 @@ def plot_path(times: list[Time], lons: list[Quantity], lats: list[Quantity]) -> 
         Latitude coordinates
     """
     verbose("plotting eclipse central line")
+    c_idx = len(lons) // 2
+    c_lon = lons[c_idx]
+    c_lat = lats[c_idx]
+
     fig = plt.figure(figsize=(10, 10), dpi=300)
-    ax  = fig.add_subplot()
+    ax = fig.add_subplot(projection=ccrs.Orthographic(central_longitude=c_lon, central_latitude=c_lat))
+    ax.set_global()
 
-    c_lon = lons[len(lons) // 2]
-    c_lat = lats[len(lats) // 2]
+    ax.add_feature(cfeature.OCEAN, facecolor="lightblue", zorder=0)
+    ax.add_feature(cfeature.LAND, facecolor="wheat", edgecolor="none", zorder=1)
+    ax.add_feature(cfeature.LAKES, facecolor="lightblue", edgecolor="none", zorder=2)
+    ax.add_feature(cfeature.BORDERS, linewidth=0.6, edgecolor="black", zorder=3)
 
-    # # lon_0, lat_0 are the center point of the projection.
-    # map = Basemap(projection='ortho', lon_0=c_lon, lat_0=c_lat, ax=ax)
-    # # map.drawcoastlines()
-    # map.fillcontinents(color="wheat", lake_color="lightblue")
+    ax.gridlines(
+        xlocs=np.linspace(-180, 150, 12),
+        ylocs=np.linspace(-60, 60, 5),
+        linewidth=0.5,
+        color="black",
+        linestyle=":",
+        transform=ccrs.Geodetic(),
+        zorder=4,
+    )
 
-    # # Draw parallels and meridians.
-    # map.drawparallels(np.linspace(-60, 60, 5))
-    # map.drawmeridians(np.linspace(-180, 150, 12))
-    # map.drawmapboundary(fill_color="lightblue")
-    # map.drawcountries()
+    ax.set_title(eclipse_name, fontsize=14)
 
-    # ax.set_title(eclipse_name, fontsize=20)
-    # # plt.title(eclipse_name)
-
-    # # Plot eclipse path
-    # x, y = map(lons, lats)
-    # map.plot(x, y, color="red", linewidth=5)
+    # Plot eclipse path
+    ax.plot(
+        lons,
+        lats,
+        color="red",
+        linewidth=5,
+        transform=ccrs.Geodetic(),
+        zorder=5,
+    )
 
     # Add time annotations
     format = "%H:%M UT1"
-    t = times[0]
-    lon = lons[0]
-    lat = lats[0]
-    plt.annotate(t.strftime(format), xy=map(lon, lat), ha="center", va="center", color="black", fontsize=10)
-    t = times[-1]
-    lon = lons[-1]
-    lat = lats[-1]
-    plt.annotate(t.strftime(format), xy=map(lon, lat), ha="center", va="center", color="black", fontsize=10)
+    for idx in (0, -1):
+        ic(lons[idx], lats[idx], times[idx])
+        ax.text(lons[idx], lats[idx], times[idx].strftime(format), 
+                transform=ccrs.Geodetic(), 
+                ha="center", va="center", color="black", fontsize=10, zorder=6)
+    ax.text(max_lon, max_lat, "+",
+            transform=ccrs.Geodetic(),
+            ha="center", va="center", color="black", fontsize=20, zorder=7)
+    ax.text(max_lon, max_lat, "MAX    ",
+            transform=ccrs.Geodetic(),
+            ha="right", va="center", color="black", fontsize=10, zorder=7)
+    ax.text(max_lon, max_lat, "    " + max_time.strftime(format),
+            transform=ccrs.Geodetic(), ha="left", va="center", color="black", fontsize=10, zorder=7)
 
-    plt.savefig("tmp/plot.png", bbox_inches="tight")
+    plt.savefig("tmp/plot-bessel3.png", bbox_inches="tight")
     plt.close()
 
 
