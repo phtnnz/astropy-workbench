@@ -151,7 +151,7 @@ def main():
                 target = FixedTarget(name=name, coord=coord)
                 ic(target)
 
-                plot_altitude(target, observer, time_interval_full, ax1, style_kwargs=dict(fmt=""))
+                plot_altitude(target, observer, time_interval_full, ax1)
                 plot_sky(target, observer, time_interval_pm5, ax2)
 
     # Plot objects from command line
@@ -171,22 +171,22 @@ def main():
         verbose(f"object coord: {coord_to_string(coord)}")
         ic(target)
 
-        plot_altitude(target, observer, time_interval_full, ax1, style_kwargs=dict(fmt=""))
+        plot_altitude(target, observer, time_interval_full, ax1)
         plot_sky(target, observer, time_interval_pm5, ax2)
 
     # Add Moon
-    plot_altitude(moon_vals_full, observer, time_interval_full, ax1, brightness_shading=True, style_kwargs=dict(fmt="y--"))
-    plot_sky(moon_vals_pm5, observer, time_interval_pm5, ax2, style_kwargs=dict(color="y", marker="x"))
+    plot_altitude(moon_vals_full, observer, time_interval_full, ax1, 
+                  brightness_shading=True, style_kwargs=dict(color="yellow", linestyle="dashed"))
+    plot_sky(moon_vals_pm5, observer, time_interval_pm5, ax2, 
+            #  hours_value=[ int(h) for h in time_interval_pm5.strftime("%H") ],
+             style_kwargs=dict(color="yellow", marker="x"))
     ax1.legend(bbox_to_anchor=(1.0, 1.015))
 
     plt.savefig("tmp/plot.png", bbox_inches="tight")
     plt.close()
 
-    # Doesn't work anymore, see https://github.com/astropy/astroplan/pull/591
-    # and https://github.com/astropy/astroplan/pull/622 seems to be fixed but not yet
-    # in the PyPI package?
-    # ax, hdu = plot_finder_image(target)
-    # plt.savefig("tmp/plot-sky4.png", bbox_inches="tight")
+    # plot_finder_image(target)
+    # plt.savefig("tmp/plot-finder.png", bbox_inches="tight")
     # plt.close()
 
     # not working inside VSCode terminal
