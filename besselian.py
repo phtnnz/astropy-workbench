@@ -109,7 +109,7 @@ elements = BesselianDict()
 elements.add(
     BesselianElements(
         name    = "Total Solar Eclipse 12 Aug 2026",
-        short   = "TSE12Aug2026",
+        short   = "TSE2026Aug12",
         T0      = 18,
         time_T0 = Time("2026-08-12 18:00:00", scale="tt"),
         x       = Polynomial([  0.4755140,  0.5189249, -0.0000773, -0.0000080 ]),
@@ -125,12 +125,13 @@ elements.add(
 
 
 # Total Solar Eclipse 02 Aug 2027
+# https://eclipsewise.com/solar/SEprime/2001-2100/SE2027Aug02Tprime.html
 # https://ytliu.epizy.com/eclipse/one_solar_eclipse_general.html?ybeg=2001&ind=57&DE=441
 
 elements.add(
     BesselianElements(
         name = "Total Solar Eclipse 02 Aug 2027",
-        short = "TSE02Aug2027",
+        short = "TSE2027Aug02",
         T0 = 10,
         time_T0 = Time("2027-08-02 10:00:00", scale="tt"),
         # n                     0	         1            2            3
