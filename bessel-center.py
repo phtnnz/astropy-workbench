@@ -70,7 +70,7 @@ import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 
 # SciPy
-from scipy import optimize
+from scipy.optimize import minimize, root_scalar, brentq
 
 # Local modules
 from verbose import verbose, warning, error, message
@@ -160,13 +160,33 @@ def find_greatest_eclipse(bessel: BesselianElements) -> float:
         Time of greatest eclipse relative to T0 in hours
     """
     # Find mininum of (x, y) distance, which is greatest eclipse
-    func    = lambda x: dist_xy(bessel, x[0])
+    func = lambda x: dist_xy(bessel, x[0])
     # +/- 1 hour around T0
-    sol_max = optimize.minimize(func, x0=(0), bounds=[(-1, 1)])
+    sol_max = minimize(func, x0=(0), bounds=[(-1, 1)])
     t_max  = sol_max.x[0]
     ic(sol_max, t_max)
 
     return t_max
+
+
+
+def find_extremes(bessel: BesselianElements) -> tuple[float, float]:
+    # Find roots = extreme C1, C2 of central line
+    func = lambda x: fundamental_plane_zeta_1_sq(bessel, x)
+    # -2 .. 0
+    sol = root_scalar(func, bracket=[-2, 0], method="brentq")
+    ic(sol)
+    if not sol.converged:
+        raise AssertionError("no solution for root")
+    t_c1 = sol.root
+    # 0 .. +2
+    sol = root_scalar(func, bracket=[0, +2], method="brentq")
+    ic(sol)
+    if not sol.converged:
+        raise AssertionError("no solution for root")
+    t_c2 = sol.root
+
+    return t_c1, t_c2
 
 
 
@@ -191,6 +211,47 @@ def solve_quadrant(sin_theta: float, cos_theta: float) -> float:
     if (sin_theta <0 and cos_theta <0): return -acos(cos_theta)
     if (sin_theta>=0 and cos_theta <0): return  acos(cos_theta)
     # not reached
+
+
+
+def fundamental_plane_zeta_1_sq(bessel: BesselianElements, t: float) -> float:
+    """
+    Calculation for central line on fundamental plane
+
+    Parameters
+    ----------
+    bessel : BesselianElements
+        Besselian Elements of eclipse
+    t : float
+        Time relative to T0 in TT
+    delta_t : float
+        Delta T in s
+
+    Returns
+    -------
+    float
+        zeta_1 squared, negative for cone not touching earth, 
+        roots are extreme ends of central line
+    """
+    x    = bessel.x(t)
+    y    = bessel.y(t)
+    d    = bessel.d(t)
+    mu   = bessel.mu(t)
+    l1   = bessel.l1(t)
+    l2   = bessel.l2(t)
+    ic(x, y, d, mu, l1, l2)
+
+    # Auxiliary Besselians [ESAA] (11.61)
+    rho_1 = sqrt( 1 - e2_earth * sq(cos(d)) )
+
+    # Convert point(xi, eta, 0) on fundamental plane [ESAA] 11.3.3.3
+    ## For central line ##
+    xi   = x
+    eta  = y
+    ic(xi, eta)
+    ######################
+    eta_1 = eta / rho_1                                         # (11.55)
+    return 1 - sq(xi) - sq(eta_1)                               # zeta_1 squared
 
 
 
@@ -389,6 +450,26 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
             lons.append(lon)
             lats.append(lat)
 
+    # Extreme ends
+    t_c1, t_c2 = find_extremes(bessel)
+    message("----- extreme ends of central line ------------------------------------------------")
+
+    lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_c1, delta_t)
+    time_tt  = time_T0 + t_c1 * unit.hour
+    time_ut1 = time_tt.ut1
+    message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
+    times.insert(0, time_ut1)
+    lons.insert(0, lon)
+    lats.insert(0, lat)
+
+    lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_c2, delta_t)
+    time_tt  = time_T0 + t_c2 * unit.hour
+    time_ut1 = time_tt.ut1
+    message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
+    times.append(time_ut1)
+    lons.append(lon)
+    lats.append(lat)
+
     # Greatest eclipse
     t_max = find_greatest_eclipse(bessel)
     lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_max, delta_t)
@@ -396,7 +477,7 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
     time_ut1 = time_tt.ut1
     message("----- greatest eclipse ------------------------------------------------------------")
     message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
-    
+
     if plot:
         plot_path(bessel, times, lons, lats, time_ut1, lon, lat)
 
