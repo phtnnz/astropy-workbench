@@ -176,12 +176,13 @@ def get_location(name: str) -> EarthLocation:
             verbose(f"location {name} not in astropy database")
             loc = None
 
-    if loc == None:
-        try:
-            loc = EarthLocation.of_address(name)
-        except name_resolve.NameResolveError as e:
-            verbose(f"location {name} not a recognized address")
-            loc = None
+    # Doesn't work as of 2026-12-29, 403 Forbidden error from web request
+    # if loc == None:
+    #     try:
+    #         loc = EarthLocation.of_address(name)
+    #     except name_resolve.NameResolveError as e:
+    #         verbose(f"location {name} not a recognized address")
+    #         loc = None
 
     if loc == None:
         error(f"named location {name} not found")
