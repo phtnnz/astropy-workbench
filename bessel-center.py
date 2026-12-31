@@ -246,10 +246,9 @@ def fundamental_plane_zeta_1_sq(bessel: BesselianElements, t: float) -> float:
     rho_1 = sqrt( 1 - e2_earth * sq(cos(d)) )
 
     # Convert point(xi, eta, 0) on fundamental plane [ESAA] 11.3.3.3
-    ## For central line ##
+    # For central line
     xi   = x
     eta  = y
-    ######################
     eta_1 = eta / rho_1                                         # (11.55)
     zeta_1_sq = 1 - sq(xi) - sq(eta_1)                          # zeta_1 squared
     ic(t, zeta_1_sq)
@@ -257,7 +256,7 @@ def fundamental_plane_zeta_1_sq(bessel: BesselianElements, t: float) -> float:
 
 
 
-def fundamental_plane2(bessel: BesselianElements, t: float, delta_t: float) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity]:
+def fundamental_plane_central_line(bessel: BesselianElements, t: float, delta_t: float) -> tuple[Quantity, Quantity, Quantity, Quantity, Quantity]:
     """
     Calculation for central line on fundamental plane
 
@@ -303,11 +302,11 @@ def fundamental_plane2(bessel: BesselianElements, t: float, delta_t: float) -> t
     ic(rho_1, rho_2, sin_d_1, cos_d_1, sin_d_1_d_2, cos_d_1_d_2)
 
     # Convert point(xi, eta, 0) on fundamental plane [ESAA] 11.3.3.3
-    ## For central line ##
+    # For central line
     xi   = x
     eta  = y
     ic(xi, eta)
-    ######################
+
     eta_1 = eta / rho_1                                         # (11.55)
     if 1 - sq(xi) - sq(eta_1) < 0:                              # no result
         return None, None, None, None, None
@@ -445,7 +444,7 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
     for t in t_range:
         time_tt  = time_T0 + t * unit.hour
         time_ut1 = time_tt.ut1
-        lon, lat, M_2, duration, width = fundamental_plane2(bessel, t, delta_t)
+        lon, lat, M_2, duration, width = fundamental_plane_central_line(bessel, t, delta_t)
         if lon is not None:
             message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
             times.append(time_ut1)
@@ -456,7 +455,7 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
     t_c1, t_c2 = find_extremes(bessel)
     message("----- extreme ends of central line ------------------------------------------------")
 
-    lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_c1, delta_t)
+    lon, lat, M_2, duration, width = fundamental_plane_central_line(bessel, t_c1, delta_t)
     time_tt  = time_T0 + t_c1 * unit.hour
     time_ut1 = time_tt.ut1
     message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
@@ -464,7 +463,7 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
     lons.insert(0, lon)
     lats.insert(0, lat)
 
-    lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_c2, delta_t)
+    lon, lat, M_2, duration, width = fundamental_plane_central_line(bessel, t_c2, delta_t)
     time_tt  = time_T0 + t_c2 * unit.hour
     time_ut1 = time_tt.ut1
     message(f"{time_ut1}  {lon:9.4f}  {lat:8.4f}  {M_2:.5f}    {duration:5.1f}   {width:5.1f}")
@@ -474,7 +473,7 @@ def central_line(bessel: BesselianElements, delta_t: float, plot: bool=False) ->
 
     # Greatest eclipse
     t_max = find_greatest_eclipse(bessel)
-    lon, lat, M_2, duration, width = fundamental_plane2(bessel, t_max, delta_t)
+    lon, lat, M_2, duration, width = fundamental_plane_central_line(bessel, t_max, delta_t)
     time_tt  = time_T0 + t_max * unit.hour
     time_ut1 = time_tt.ut1
     message("----- greatest eclipse ------------------------------------------------------------")
@@ -506,7 +505,10 @@ def plot_path(bessel: BesselianElements, times: list[Time], lons: list[Quantity]
     c_lat = lats[c_idx].value
 
     fig = plt.figure(figsize=(10, 10), dpi=300)
-    ax = fig.add_subplot(projection=ccrs.Orthographic(central_longitude=c_lon, central_latitude=c_lat))
+    # ax = fig.add_subplot(projection=ccrs.Orthographic(central_longitude=c_lon, central_latitude=c_lat))
+    # ax = fig.add_subplot(projection=ccrs.Mercator(central_longitude=c_lon))
+    # ax = fig.add_subplot(projection=ccrs.Mollweide(central_longitude=c_lon))
+    ax = fig.add_subplot(projection=ccrs.Robinson(central_longitude=c_lon))
     ax.set_global()
 
     ax.add_feature(cfeature.OCEAN, facecolor="lightblue", zorder=0)
