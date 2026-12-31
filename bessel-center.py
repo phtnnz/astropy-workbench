@@ -98,9 +98,14 @@ R_moon = 0.272281  * R_earth        # Value from https://eclipse.gsfc.nasa.gov/S
 
 
 # Command line options
+ORTHO = 1
+MOLLWEIDE = 2
+ROBINSON = 3
+GEO = 4
+
 class Options:
     loc: EarthLocation = None       # -l --location
-
+    projection: int = ORTHO         # --ortho / --mollweide / --robinson
 
 # Part of the following code ist originally by Uwe Pilz
 # https://fg-astrophysik.vdsastro.de/prg95
@@ -500,15 +505,15 @@ def plot_path(bessel: BesselianElements, times: list[Time], lons: list[Quantity]
         Latitude coordinates
     """
     verbose("plotting eclipse central line")
-    c_idx = len(lons) // 2
-    c_lon = lons[c_idx].value
-    c_lat = lats[c_idx].value
-
     fig = plt.figure(figsize=(10, 10), dpi=300)
-    # ax = fig.add_subplot(projection=ccrs.Orthographic(central_longitude=c_lon, central_latitude=c_lat))
-    # ax = fig.add_subplot(projection=ccrs.Mercator(central_longitude=c_lon))
-    # ax = fig.add_subplot(projection=ccrs.Mollweide(central_longitude=c_lon))
-    ax = fig.add_subplot(projection=ccrs.Robinson(central_longitude=c_lon))
+    if Options.projection is ORTHO:
+        ax = fig.add_subplot(projection=ccrs.Orthographic(central_longitude=max_lon.value, central_latitude=max_lat.value))
+    if Options.projection is MOLLWEIDE:
+        ax = fig.add_subplot(projection=ccrs.Mollweide(central_longitude=max_lon.value))
+    if Options.projection is ROBINSON:
+        ax = fig.add_subplot(projection=ccrs.Robinson(central_longitude=max_lon.value))
+    if Options.projection is GEO:
+        ax = fig.add_subplot(projection=ccrs.Geostationary(central_longitude=max_lon.value))
     ax.set_global()
 
     ax.add_feature(cfeature.OCEAN, facecolor="lightblue", zorder=0)
@@ -577,6 +582,11 @@ def main():
     arg.add_argument("-l", "--location", help=f"coordinates, named location or MPC station code, default {DEFAULT_LOCATION}")
     arg.add_argument("-e", "--eclipse", help=f"select eclipse: {', '.join(elements.keys())}")
 
+    arg.add_argument("--ortho", action="store_true", help="Orthographic projection (default)")
+    arg.add_argument("--mollweide", action="store_true", help="Mollwide projection")
+    arg.add_argument("--robinson", action="store_true", help="Robinson projection")
+    arg.add_argument("--geo", action="store_true", help="Geostationary projection")
+
     args = arg.parse_args()
 
     if args.debug:
@@ -585,6 +595,16 @@ def main():
     if args.verbose:
         verbose.set_prog(NAME)
         verbose.enable()
+
+    # Projection
+    if args.ortho:
+        Options.projection = ORTHO
+    if args.mollweide:
+        Options.projection = MOLLWEIDE
+    if args.robinson:
+        Options.projection = ROBINSON
+    if args.geo:
+        Options.projection = GEO
 
     # Debug some constants
     ic(R_earth, R_earth_pol, f_earth, e2_earth, R_moon)
