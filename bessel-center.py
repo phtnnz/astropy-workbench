@@ -171,20 +171,25 @@ def find_greatest_eclipse(bessel: BesselianElements) -> float:
 
 
 def find_extremes(bessel: BesselianElements) -> tuple[float, float]:
-    # Find roots = extreme C1, C2 of central line
+    # Find roots of func = extreme C1, C2 of central line
     func = lambda x: fundamental_plane_zeta_1_sq(bessel, x)
+
     # -2 .. 0
     sol = root_scalar(func, bracket=[-2, 0], method="brentq")
     ic(sol)
     if not sol.converged:
         raise AssertionError("no solution for root")
     t_c1 = sol.root
+    while func(t_c1) < 0:               # Nudge towards >= 0
+        t_c2 += 1e-13
     # 0 .. +2
     sol = root_scalar(func, bracket=[0, +2], method="brentq")
     ic(sol)
     if not sol.converged:
         raise AssertionError("no solution for root")
     t_c2 = sol.root
+    while func(t_c2) < 0:               # Nudge towards >= 0
+        t_c2 -= 1e-13
 
     return t_c1, t_c2
 
@@ -236,10 +241,6 @@ def fundamental_plane_zeta_1_sq(bessel: BesselianElements, t: float) -> float:
     x    = bessel.x(t)
     y    = bessel.y(t)
     d    = bessel.d(t)
-    mu   = bessel.mu(t)
-    l1   = bessel.l1(t)
-    l2   = bessel.l2(t)
-    ic(x, y, d, mu, l1, l2)
 
     # Auxiliary Besselians [ESAA] (11.61)
     rho_1 = sqrt( 1 - e2_earth * sq(cos(d)) )
@@ -248,10 +249,11 @@ def fundamental_plane_zeta_1_sq(bessel: BesselianElements, t: float) -> float:
     ## For central line ##
     xi   = x
     eta  = y
-    ic(xi, eta)
     ######################
     eta_1 = eta / rho_1                                         # (11.55)
-    return 1 - sq(xi) - sq(eta_1)                               # zeta_1 squared
+    zeta_1_sq = 1 - sq(xi) - sq(eta_1)                          # zeta_1 squared
+    ic(t, zeta_1_sq)
+    return zeta_1_sq
 
 
 
@@ -283,7 +285,7 @@ def fundamental_plane2(bessel: BesselianElements, t: float, delta_t: float) -> t
     mu   = bessel.mu(t)
     l1   = bessel.l1(t)
     l2   = bessel.l2(t)
-    ic(x, y, d, mu, l1, l2)
+    ic(t, x, y, d, mu, l1, l2)
 
     # Derivatives
     x_p  = bessel.x_p(t)
